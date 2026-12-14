@@ -1,0 +1,4 @@
+/build*/
+/docs/local/
+*.so*
+__pycache__/
