@@ -23,8 +23,7 @@ sudo apt install build-essential cmake nlohmann-json3-dev
 ```
 
 K3 上还需安装支持 IME2 的 SpacemiT 版 llama.cpp 及配套的 SPERT 运行库。
-编译时需要同一版本的 `llama.h`、`ggml-spacemit/packed/` 开发头文件，以及
-`libllama`、`libggml-base` 和 `libggml-spacemit`。π0 需要其中的有符号 INT4 和多查询注意力算子。
+编译需要同一版本的 `mtmd-vla.h` 和 `libmtmd.so`。两个适配器均通过 MTMD 的 C 接口在进程内预测。
 
 ### 2.2. 编译与测试
 
@@ -37,28 +36,18 @@ cmake --build build -j4
 ```
 
 - **K3（riscv64）**：编译两个推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。运行时需确保动态库可被系统找到。
-- **PC（x86_64）**：可编译公共接口并运行 GR00T 数据处理单元测试。模型推理示例需要在 K3 上运行。
+- **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
 
 ### 2.3. 准备模型并运行示例
 
-模型权重和示例观测需另行准备。请按[模型与观测格式](docs/models.md)放好对应的 K3 模型包和一组输入。
-以下命令假设模型与观测放在 `~/.cache/models/vla/` 下，可替换为实际路径。
+每套模型由配对的 `model.gguf` 和 `mmproj.gguf` 组成。旧版目录需要先转换。按[模型与观测格式](docs/models.md)准备样本，以下示例任选一条：
 
 ```bash
-root="$HOME/.cache/models/vla"
-out=$(mktemp -d)
-
-# GR00T N1.7：输出每组观测对应的动作和推理耗时
-./build/vla_predict "$root/gr00t_n17/model" "$root/gr00t_n17/auxiliary" \
-    "$out/gr00t" "$root/gr00t_n17/sample"
-
-# π0：预热一次，重复预测 10 次，保存最后一次的动作
-./build/vla_predict --backend pi0_libero "$root/pi0_libero" \
-    "$root/pi0_libero/sample" "$out/action.f32" 10
+./build/vla_predict --backend gr00t_n17 -m gr00t_n17/model.gguf --mmproj gr00t_n17/mmproj.gguf --input gr00t_n17/sample --output out-g1
+./build/vla_predict --backend pi0_libero -m pi0_libero/model.gguf --mmproj pi0_libero/mmproj.gguf --input pi0_libero/sample --output out-libero
 ```
 
-两条命令可按模型任选一条。GR00T 输出 `$out/gr00t/sample.json`，其中 `steps` 为 64；
-π0 输出 `$out/action.f32`，包含 50 × 7 个 FP32 值，共 1,400 字节。
+输出目录须为新目录。每个样本生成一份 JSON 和一份 FP32 动作文件。可重复指定 `--input`；提供固定噪声后，加 `--benchmark` 对每组观测预热 4 次、计时 12 次，耗时只覆盖预测调用。
 
 ## 3. 应用开发
 
@@ -78,7 +67,8 @@ GR00T 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/mo
 std::unique_ptr<vla::Policy> LoadLibero(const std::string& model_dir) {
     vla::ModelConfig config;
     config.backend = "pi0_libero";
-    config.assets = model_dir;
+    config.assets = model_dir + "/model.gguf";
+    config.auxiliary = model_dir + "/mmproj.gguf";
     return vla::LoadPolicy(config);
 }
 

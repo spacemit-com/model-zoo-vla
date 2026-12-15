@@ -1,0 +1,123 @@
+/**
+    * Copyright (C) 2026 SpacemiT (Hangzhou) Technology Co. Ltd.
+    * SPDX-License-Identifier: Apache-2.0
+    *
+    * @file test_policy_k3.cpp
+    * @brief Check both calls and reloading against a frozen action fixture on K3.
+    */
+#include "vla_service.h"
+
+#include <cstring>
+#include <filesystem>  // NOLINT(build/c++17): the SDK requires C++17.
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+
+namespace {
+namespace fs = std::filesystem;
+template<class T>
+std::vector<T> Read(const fs::path& path, size_t count) {
+    std::vector<T> values(count);
+    std::ifstream f(path, std::ios::binary);
+    if (!f.read(reinterpret_cast<char*>(values.data()), count * sizeof(T)) || f.peek() != EOF)
+        throw std::runtime_error("Wrong fixture size: " + path.string());
+    return values;
+}
+}  // namespace
+
+int main(int argc, char** argv) try {
+    if (argc != 6) {
+        std::cerr << "test_policy_k3 BACKEND MODEL MMPROJ SAMPLE GOLDEN.f32\n";
+        return 2;
+    }
+    const vla::ModelConfig cfg{argv[1], {}, argv[2], argv[3]};
+    const bool pi = cfg.backend == "pi0_libero";
+    const fs::path dir(argv[4]);
+    const auto meta = nlohmann::json::parse(std::ifstream(dir / "observation.json"));
+    const auto golden = Read<float>(argv[5], pi ? 350 : 4992);
+    vla::Observation obs;
+    obs.instruction = meta.at("instruction");
+    obs.state = meta.at("state").get<decltype(obs.state)>();
+    std::map<std::string, std::vector<uint8_t>> frames;
+    std::vector<float> full;
+    std::vector<uint16_t> half;
+    if (pi) {
+        for (auto name : {"agent", "wrist"}) {
+            auto& f = frames[name];
+            f = Read<uint8_t>(dir / meta.at("cameras").at(name).at("file").get<std::string>(), 256 * 256 * 3);
+            obs.cameras[name] = {f.data(), f.size(), 256, 256};
+        }
+        if (frames.at("agent") == frames.at("wrist")) throw std::invalid_argument("Use distinct camera frames");
+        obs.cameras["unused"] = {};
+        full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), 1600);
+    } else {
+        auto& f = frames["ego_view"];
+        f = Read<uint8_t>(dir / "ego_view.rgb", 320 * 240 * 3);
+        obs.cameras["ego_view"] = {f.data(), f.size(), 320, 240};
+        half = Read<uint16_t>(dir / "noise.f16", 64 * 132);
+    }
+    for (int load = 0; load < 2; ++load) {
+        auto policy = vla::LoadPolicy(cfg);
+        auto* fp = dynamic_cast<vla::FloatNoisePolicy*>(policy.get());
+        if (pi != (fp != nullptr)) throw std::runtime_error("Wrong replay interface");
+        auto predict = [&](const vla::Observation& input) {
+            return pi ? fp->PredictWithFloatNoise(input, full) : policy->Predict(input, half);
+        };
+        if (load == 0) {
+            auto reject = [&](const vla::Observation& input, const char* field) {
+                try {
+                    predict(input);
+                } catch (const std::logic_error&) {
+                    return;
+                } catch (const std::runtime_error&) {
+                    return;
+                }
+                throw std::runtime_error(std::string("Accepted malformed ") + field);
+            };
+            auto invalid = obs;
+            invalid.cameras.at(pi ? "wrist" : "ego_view").bytes--;
+            reject(invalid, "RGB frame");
+            invalid = obs;
+            invalid.state.at(pi ? "state" : "left_arm").clear();
+            reject(invalid, "state");
+            if (pi) {
+                full.push_back(0);
+                reject(obs, "float noise");
+                full.pop_back();
+            } else {
+                half.push_back(0);
+                reject(obs, "half noise");
+                half.pop_back();
+            }
+        }
+        // A failed request must leave this same handle usable.
+        for (int repeat = 0; repeat < 2; ++repeat) {
+            auto chunk = predict(obs);
+            if (chunk.steps != (pi ? 50u : 64u) || chunk.fields.size() != (pi ? 1u : 3u)) return 3;
+            size_t offset = 0;
+            auto check = [&](const char* name, size_t width) {
+                const auto& values = chunk.fields.at(name);
+                if (values.size() != chunk.steps * width ||
+                    std::memcmp(values.data(), golden.data() + offset, values.size() * sizeof(float)))
+                    throw std::runtime_error(std::string("Action mismatch: ") + name);
+                offset += values.size();
+            };
+            if (pi) {
+                check("action", 7);
+            } else {
+                check("motion_token", 64);
+                check("left_hand_joints", 7);
+                check("right_hand_joints", 7);
+            }
+        }
+    }
+    std::cout << cfg.backend << ": two loads, four exact predictions\n";
+    return 0;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}
