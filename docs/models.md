@@ -159,3 +159,14 @@ pi0_libero/
 输入原始状态，输出 `action` 为 50 行 FP32。Base 状态和动作均为 6 维，LIBERO 为 8 和 7 维。
 固定噪声回放使用与 π0 相同的 1600 个 FP32 值。Base 未匹配具体数据集的归一化统计时使用恒等变换，
 不能将其原始输出直接作为实机控制指令。
+
+## 4. MolmoAct2（LIBERO）
+
+设置 `config.backend = "molmoact2_libero"`，将 `assets` 和 `auxiliary` 分别指向
+同一次转换得到的 `molmoact2_libero/model.gguf` 和 `molmoact2_libero/mmproj.gguf`。
+相机、图像方向、8 维状态及指令格式与上面的 π0 示例相同。
+
+固定回放时，在 JSON 顶层设置 `"noise_f32": "noise.f32"` 和 `"noise_count": 320`，
+并提供 10 × 32 个 FP32 值。不要复用 π0 的噪声文件。
+模型执行 10 轮去噪，返回 `steps = 10`，`action` 按 10 行、每行 7 个 FP32 值解析，
+动作通道顺序与 π0 相同。

@@ -7,13 +7,15 @@
 #include "vla_service.h"
 #include <stdexcept>
 #include "backends/gr00t_n17/policy.h"
+#include "backends/molmoact2/policy.h"
 #include "backends/pi0/policy.h"
 #include "backends/smolvla/policy.h"
 
 namespace vla {
 std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
-    if (config.backend == "pi0_libero" || config.backend == "smolvla") {
+    if (config.backend == "pi0_libero" || config.backend == "molmoact2_libero" || config.backend == "smolvla") {
 #if defined(VLA_HAS_K3)
+        if (config.backend == "molmoact2_libero") return LoadMolmoAct2Libero(config);
         return config.backend == "smolvla" ? LoadSmolVLA(config) : LoadPi0Libero(config);
 #else
         throw std::runtime_error(config.backend + " inference requires a K3 build of libvla");

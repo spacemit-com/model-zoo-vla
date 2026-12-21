@@ -10,6 +10,7 @@
 | GR00T N1.7（LocoManiLab G1） | `gr00t_n17` | 头部相机，320 × 240 | 64 步，每步包含供 SONIC v1.1 解码的身体动作编码及双手关节目标 |
 | π0（LIBERO） | `pi0_libero` | 外部相机和腕部相机，各 256 × 256 | 50 步，每步包含机械臂末端位姿增量和夹爪指令 |
 | SmolVLA | `smolvla` | 按模型配置输入 1 至 3 路 RGB 图像 | 50 步，动作维度由模型决定 |
+| MolmoAct2（LIBERO） | `molmoact2_libero` | 外部相机和腕部相机，各 256 × 256 | 10 步，每步包含机械臂末端位姿增量和夹爪指令 |
 
 模型共用 [C++ 接口](include/vla_service.h) 和 [命令行示例](example/vla_predict.cpp)。推理在本地进程内完成。
 
@@ -47,6 +48,7 @@ cmake --build build -j4
 ./build/vla_predict --backend gr00t_n17 -m gr00t_n17/model.gguf --mmproj gr00t_n17/mmproj.gguf --input gr00t_n17/sample --output out-g1
 ./build/vla_predict --backend pi0_libero -m pi0_libero/model.gguf --mmproj pi0_libero/mmproj.gguf --input pi0_libero/sample --output out-libero
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m smolvla/model.gguf --mmproj smolvla/mmproj.gguf --input smolvla/sample --output out-smol
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend molmoact2_libero -m molmoact2_libero/model.gguf --mmproj molmoact2_libero/mmproj.gguf --input molmoact2_libero/sample --output out-molmo
 ```
 
 输出目录须为新目录。每个样本生成一份 JSON 和一份 FP32 动作文件。可重复指定 `--input`；提供固定噪声后，加 `--benchmark` 对每组观测预热 4 次、计时 12 次，耗时只覆盖预测调用。

@@ -58,8 +58,9 @@ void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
             obs.cameras[key] = {frame.data(), frame.size(), w, h};
         }
         if (json.contains("noise_f32")) {
-            if (json.at("noise_count") != 1600) throw std::invalid_argument("Expected 50x32 FP32 noise");
-            full = Read<float>(input / json.at("noise_f32").get<std::string>(), 1600);
+            const auto count = json.at("noise_count").get<size_t>();
+            if (count != 10 * 32 && count != 50 * 32) throw std::invalid_argument("Invalid LIBERO noise count");
+            full = Read<float>(input / json.at("noise_f32").get<std::string>(), count);
         }
     } else {
         auto& frame = frames["ego_view"];

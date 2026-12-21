@@ -32,6 +32,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(riscv64|rv64)")
     target_link_options(vla PRIVATE -Wl,--no-undefined)
     target_sources(vla PRIVATE
         src/backends/gr00t_n17/policy.cpp
+        src/backends/molmoact2/policy.cpp
         src/backends/pi0/policy.cpp
         src/backends/smolvla/policy.cpp)
     target_compile_definitions(vla PRIVATE VLA_HAS_K3)

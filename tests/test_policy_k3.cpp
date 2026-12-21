@@ -35,12 +35,14 @@ int main(int argc, char** argv) try {
         return 2;
     }
     const vla::ModelConfig cfg{argv[1], {}, argv[2], argv[3]};
-    const bool pi = cfg.backend == "pi0_libero";
+    const bool molmo = cfg.backend == "molmoact2_libero";
+    const bool libero = molmo || cfg.backend == "pi0_libero";
+    const size_t steps = molmo ? 10 : 50;
     const bool smol = cfg.backend == "smolvla";
-    const bool flow = pi || smol;
+    const bool flow = libero || smol;
     const fs::path dir(argv[4]);
     const auto meta = nlohmann::json::parse(std::ifstream(dir / "observation.json"));
-    const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) : (pi ? 350 : 4992);
+    const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) : (libero ? steps * 7 : 4992);
     if (smol && (!count || count % 50 || count > 1600)) throw std::invalid_argument("Invalid action fixture");
     const auto golden = Read<float>(argv[5], count);
     vla::Observation obs;
@@ -59,11 +61,11 @@ int main(int argc, char** argv) try {
             f = Read<uint8_t>(dir / it->at("file").get<std::string>(), w * h * 3);
             obs.cameras[it.key()] = {f.data(), f.size(), w, h};
         }
-        if (pi) {
+        if (libero) {
             if (frames.at("agent") == frames.at("wrist")) throw std::invalid_argument("Use distinct camera frames");
             obs.cameras["unused"] = {};
         }
-        full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), 1600);
+        full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), steps * 32);
     } else {
         auto& f = frames["ego_view"];
         f = Read<uint8_t>(dir / "ego_view.rgb", 320 * 240 * 3);
@@ -89,7 +91,7 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error(std::string("Accepted malformed ") + field);
             };
             auto invalid = obs;
-            invalid.cameras.at(smol ? frames.begin()->first : (pi ? "wrist" : "ego_view")).bytes--;
+            invalid.cameras.at(smol ? frames.begin()->first : (libero ? "wrist" : "ego_view")).bytes--;
             reject(invalid, "RGB frame");
             invalid = obs;
             invalid.state.at(flow ? "state" : "left_arm").clear();
@@ -107,7 +109,7 @@ int main(int argc, char** argv) try {
         // A failed request must leave this same handle usable.
         for (int repeat = 0; repeat < 2; ++repeat) {
             auto chunk = predict(obs);
-            if (chunk.steps != (flow ? 50u : 64u) || chunk.fields.size() != (flow ? 1u : 3u)) return 3;
+            if (chunk.steps != (flow ? steps : 64u) || chunk.fields.size() != (flow ? 1u : 3u)) return 3;
             size_t offset = 0;
             auto check = [&](const char* name, size_t width) {
                 const auto& values = chunk.fields.at(name);
@@ -117,7 +119,7 @@ int main(int argc, char** argv) try {
                 offset += values.size();
             };
             if (flow) {
-                check("action", count / 50);
+                check("action", count / steps);
             } else {
                 check("motion_token", 64);
                 check("left_hand_joints", 7);
