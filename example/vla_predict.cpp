@@ -31,7 +31,7 @@ template<class T> std::vector<T> Read(const fs::path& path, size_t count) {
 }
 
 void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
-                int warmup, int repeats) {
+                int warmup, int repeats, bool smolvla) {
     const auto json = Json::parse(std::ifstream(input / "observation.json"));
     vla::Observation obs;
     std::map<std::string, std::vector<uint8_t>> frames;
@@ -39,10 +39,20 @@ void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
     std::vector<uint16_t> half;
     std::vector<float> full;
     if (replay) {
-        for (const char* key : {"agent", "wrist"}) {
+        std::vector<std::string> names;
+        if (smolvla) {
+            const auto& cameras = json.at("cameras");
+            if (!cameras.is_object() || cameras.empty() || cameras.size() > 3)
+                throw std::invalid_argument("Expected one to three RGB cameras");
+            for (auto it = cameras.begin(); it != cameras.end(); ++it) names.push_back(it.key());
+        } else {
+            names = {"agent", "wrist"};
+        }
+        for (const auto& key : names) {
             const auto& camera = json.at("cameras").at(key);
             const int w = camera.at("width"), h = camera.at("height");
-            if (w != 256 || h != 256) throw std::invalid_argument("Expected 256x256 LIBERO frames");
+            if (w < 1 || h < 1 || w > 4096 || h > 4096) throw std::invalid_argument("Invalid RGB frame size");
+            if (!smolvla && (w != 256 || h != 256)) throw std::invalid_argument("Expected 256x256 LIBERO frames");
             auto& frame = frames[key];
             frame = Read<uint8_t>(input / camera.at("file").get<std::string>(), w * h * 3);
             obs.cameras[key] = {frame.data(), frame.size(), w, h};
@@ -118,7 +128,7 @@ int main(int argc, char** argv) try {
     for (const auto& input : inputs) {
         if (fs::exists(output / (input.filename().string() + ".json")))
             throw std::invalid_argument("Duplicate observation basename");
-        Predict(policy.get(), input, output, bench ? 4 : 0, bench ? 12 : 1);
+        Predict(policy.get(), input, output, bench ? 4 : 0, bench ? 12 : 1, model.backend == "smolvla");
     }
     return 0;
 } catch (const std::exception& e) {

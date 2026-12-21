@@ -36,23 +36,33 @@ int main(int argc, char** argv) try {
     }
     const vla::ModelConfig cfg{argv[1], {}, argv[2], argv[3]};
     const bool pi = cfg.backend == "pi0_libero";
+    const bool smol = cfg.backend == "smolvla";
+    const bool flow = pi || smol;
     const fs::path dir(argv[4]);
     const auto meta = nlohmann::json::parse(std::ifstream(dir / "observation.json"));
-    const auto golden = Read<float>(argv[5], pi ? 350 : 4992);
+    const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) : (pi ? 350 : 4992);
+    if (smol && (!count || count % 50 || count > 1600)) throw std::invalid_argument("Invalid action fixture");
+    const auto golden = Read<float>(argv[5], count);
     vla::Observation obs;
     obs.instruction = meta.at("instruction");
     obs.state = meta.at("state").get<decltype(obs.state)>();
     std::map<std::string, std::vector<uint8_t>> frames;
     std::vector<float> full;
     std::vector<uint16_t> half;
-    if (pi) {
-        for (auto name : {"agent", "wrist"}) {
-            auto& f = frames[name];
-            f = Read<uint8_t>(dir / meta.at("cameras").at(name).at("file").get<std::string>(), 256 * 256 * 3);
-            obs.cameras[name] = {f.data(), f.size(), 256, 256};
+    if (flow) {
+        const auto& cameras = meta.at("cameras");
+        if (cameras.empty()) throw std::invalid_argument("Missing camera fixture");
+        for (auto it = cameras.begin(); it != cameras.end(); ++it) {
+            const int w = it->at("width"), h = it->at("height");
+            if (w < 1 || h < 1 || w > 4096 || h > 4096) throw std::invalid_argument("Invalid frame size");
+            auto& f = frames[it.key()];
+            f = Read<uint8_t>(dir / it->at("file").get<std::string>(), w * h * 3);
+            obs.cameras[it.key()] = {f.data(), f.size(), w, h};
         }
-        if (frames.at("agent") == frames.at("wrist")) throw std::invalid_argument("Use distinct camera frames");
-        obs.cameras["unused"] = {};
+        if (pi) {
+            if (frames.at("agent") == frames.at("wrist")) throw std::invalid_argument("Use distinct camera frames");
+            obs.cameras["unused"] = {};
+        }
         full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), 1600);
     } else {
         auto& f = frames["ego_view"];
@@ -63,9 +73,9 @@ int main(int argc, char** argv) try {
     for (int load = 0; load < 2; ++load) {
         auto policy = vla::LoadPolicy(cfg);
         auto* fp = dynamic_cast<vla::FloatNoisePolicy*>(policy.get());
-        if (pi != (fp != nullptr)) throw std::runtime_error("Wrong replay interface");
+        if (flow != (fp != nullptr)) throw std::runtime_error("Wrong replay interface");
         auto predict = [&](const vla::Observation& input) {
-            return pi ? fp->PredictWithFloatNoise(input, full) : policy->Predict(input, half);
+            return flow ? fp->PredictWithFloatNoise(input, full) : policy->Predict(input, half);
         };
         if (load == 0) {
             auto reject = [&](const vla::Observation& input, const char* field) {
@@ -79,12 +89,12 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error(std::string("Accepted malformed ") + field);
             };
             auto invalid = obs;
-            invalid.cameras.at(pi ? "wrist" : "ego_view").bytes--;
+            invalid.cameras.at(smol ? frames.begin()->first : (pi ? "wrist" : "ego_view")).bytes--;
             reject(invalid, "RGB frame");
             invalid = obs;
-            invalid.state.at(pi ? "state" : "left_arm").clear();
+            invalid.state.at(flow ? "state" : "left_arm").clear();
             reject(invalid, "state");
-            if (pi) {
+            if (flow) {
                 full.push_back(0);
                 reject(obs, "float noise");
                 full.pop_back();
@@ -97,7 +107,7 @@ int main(int argc, char** argv) try {
         // A failed request must leave this same handle usable.
         for (int repeat = 0; repeat < 2; ++repeat) {
             auto chunk = predict(obs);
-            if (chunk.steps != (pi ? 50u : 64u) || chunk.fields.size() != (pi ? 1u : 3u)) return 3;
+            if (chunk.steps != (flow ? 50u : 64u) || chunk.fields.size() != (flow ? 1u : 3u)) return 3;
             size_t offset = 0;
             auto check = [&](const char* name, size_t width) {
                 const auto& values = chunk.fields.at(name);
@@ -106,8 +116,8 @@ int main(int argc, char** argv) try {
                     throw std::runtime_error(std::string("Action mismatch: ") + name);
                 offset += values.size();
             };
-            if (pi) {
-                check("action", 7);
+            if (flow) {
+                check("action", count / 50);
             } else {
                 check("motion_token", 64);
                 check("left_hand_joints", 7);
