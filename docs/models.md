@@ -132,3 +132,30 @@ pi0_libero/
 `--benchmark` 要求提供固定噪声，预热和计时次数与 GR00T 一致。程序将最后一轮的
 `action` 字段写入新的二进制文件，每步依次为 3 个平移增量、3 个旋转增量和 1 个夹爪指令。
 读取时按 50 行、每行 7 个 FP32 值解析。
+
+## 3. SmolVLA
+
+使用支持 SmolVLA 的 SpacemiT llama.cpp，在其根目录对同一个 LeRobot 检查点执行
+`python convert_hf_to_gguf.py smolvla` 和 `python convert_hf_to_gguf.py smolvla --mmproj`。
+首次转换需下载 SmolVLM2 分词器。微调模型使用自己的配置、权重和预处理、后处理统计文件。
+将配套的 `model.gguf` 和 `mmproj.gguf` 交给 `config.assets` 和 `config.auxiliary`，
+设置 `config.backend = "smolvla"`。应用调用方式同 π0。
+
+示例 `smolvla/sample/observation.json`（Base 双相机）：
+
+```json
+{
+  "instruction": "Pick up the cube and place it in the box.",
+  "state": {"state": [0, 0, 0, 0, 0, 0]},
+  "cameras": {
+    "camera1": {"file": "top.rgb", "width": 640, "height": 480},
+    "camera2": {"file": "wrist.rgb", "width": 640, "height": 480}
+  }
+}
+```
+
+同目录放置紧密排列的 RGB8 文件。相机键对应检查点配置中去掉 `observation.images.`
+前缀的名称；只传实际存在的图像，按模型配置排序。引擎等比例缩放并补边至 512 × 512。
+输入原始状态，输出 `action` 为 50 行 FP32。Base 状态和动作均为 6 维，LIBERO 为 8 和 7 维。
+固定噪声回放使用与 π0 相同的 1600 个 FP32 值。Base 未匹配具体数据集的归一化统计时使用恒等变换，
+不能将其原始输出直接作为实机控制指令。

@@ -9,8 +9,9 @@
 | --- | --- | --- | --- |
 | GR00T N1.7（LocoManiLab G1） | `gr00t_n17` | 头部相机，320 × 240 | 64 步，每步包含供 SONIC v1.1 解码的身体动作编码及双手关节目标 |
 | π0（LIBERO） | `pi0_libero` | 外部相机和腕部相机，各 256 × 256 | 50 步，每步包含机械臂末端位姿增量和夹爪指令 |
+| SmolVLA | `smolvla` | 按模型配置输入 1 至 3 路 RGB 图像 | 50 步，动作维度由模型决定 |
 
-两个模型共用 [C++ 接口](include/vla_service.h) 和 [命令行示例](example/vla_predict.cpp)。推理在本地进程内完成。
+模型共用 [C++ 接口](include/vla_service.h) 和 [命令行示例](example/vla_predict.cpp)。推理在本地进程内完成。
 
 ## 2. 验证模型
 
@@ -23,7 +24,7 @@ sudo apt install build-essential cmake nlohmann-json3-dev
 ```
 
 K3 上还需安装支持 IME2 的 SpacemiT 版 llama.cpp 及配套的 SPERT 运行库。
-编译需要同一版本的 `mtmd-vla.h` 和 `libmtmd.so`。两个适配器均通过 MTMD 的 C 接口在进程内预测。
+编译需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
 
 ### 2.2. 编译与测试
 
@@ -35,7 +36,7 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-- **K3（riscv64）**：编译两个推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。运行时需确保动态库可被系统找到。
+- **K3（riscv64）**：编译三个推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。运行时需确保动态库可被系统找到。
 - **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
 
 ### 2.3. 准备模型并运行示例
@@ -45,6 +46,7 @@ cmake --build build -j4
 ```bash
 ./build/vla_predict --backend gr00t_n17 -m gr00t_n17/model.gguf --mmproj gr00t_n17/mmproj.gguf --input gr00t_n17/sample --output out-g1
 ./build/vla_predict --backend pi0_libero -m pi0_libero/model.gguf --mmproj pi0_libero/mmproj.gguf --input pi0_libero/sample --output out-libero
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m smolvla/model.gguf --mmproj smolvla/mmproj.gguf --input smolvla/sample --output out-smol
 ```
 
 输出目录须为新目录。每个样本生成一份 JSON 和一份 FP32 动作文件。可重复指定 `--input`；提供固定噪声后，加 `--benchmark` 对每组观测预热 4 次、计时 12 次，耗时只覆盖预测调用。
