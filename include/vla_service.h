@@ -35,7 +35,7 @@ struct ActionChunk {
 };
 
 struct ModelConfig {
-    std::string backend;  // "gr00t_n17" or "pi0_libero"; the earlier GR00T profile is also accepted.
+    std::string backend;  // "gr00t_n17", "pi0_libero" or "smolvla"; the earlier GR00T alias is accepted.
     std::string library;  // Reserved for compatibility. Native backends link their dependencies.
     std::string assets, auxiliary;
     uint32_t noise_seed = 20261110;

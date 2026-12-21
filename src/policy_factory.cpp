@@ -8,14 +8,15 @@
 #include <stdexcept>
 #include "backends/gr00t_n17/policy.h"
 #include "backends/pi0/pi0_policy.h"
+#include "backends/smolvla/smolvla_policy.h"
 
 namespace vla {
 std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
-    if (config.backend == "pi0_libero") {
+    if (config.backend == "pi0_libero" || config.backend == "smolvla") {
 #if defined(VLA_HAS_K3)
-        return LoadPi0Libero(config);
+        return config.backend == "smolvla" ? LoadSmolVLA(config) : LoadPi0Libero(config);
 #else
-        throw std::runtime_error("pi0 inference requires a K3 build of libvla");
+        throw std::runtime_error(config.backend + " inference requires a K3 build of libvla");
 #endif
     }
     if (config.backend != "gr00t_n17" && config.backend != "llama_groot_n17_locomanilab")
