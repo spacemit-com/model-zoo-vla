@@ -7,8 +7,8 @@
 #include "vla_service.h"
 #include <stdexcept>
 #include "backends/gr00t_n17/policy.h"
-#include "backends/pi0/pi0_policy.h"
-#include "backends/smolvla/smolvla_policy.h"
+#include "backends/pi0/policy.h"
+#include "backends/smolvla/policy.h"
 
 namespace vla {
 std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
