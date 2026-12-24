@@ -57,7 +57,7 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-- **K3（riscv64）**：编译上表中的推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。运行时需确保动态库可被系统找到。
+- **K3（riscv64）**：编译上表中的推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。CTest 会优先加载本次构建的 `libvla.so`。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
 - **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
 
 ### 2.4. 运行示例
