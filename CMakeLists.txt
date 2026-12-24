@@ -16,6 +16,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(riscv64|rv64)")
     if(VLA_ENGINE_PREFIX)
         # The caller supplied an actual staged target prefix, not a sysroot-relative path.
         set(engine_search NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+        # Executables also need to resolve the GGML backends loaded by libmtmd.
+        target_link_options(vla INTERFACE "LINKER:-rpath-link,${VLA_ENGINE_PREFIX}/lib")
     endif()
     find_path(MTMD_INCLUDE mtmd-vla.h HINTS "${VLA_ENGINE_PREFIX}/include" ${engine_search})
     if(NOT MTMD_INCLUDE)
@@ -50,6 +52,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_vla_policy PRIVATE vla)
     add_test(NAME vla_policy COMMAND test_vla_policy)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(riscv64|rv64)")
+        if(VLA_ENGINE_PREFIX)
+            # A staged engine prefix may also contain an older libvla.so.
+            set_tests_properties(vla_policy PROPERTIES ENVIRONMENT
+                "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:vla>:${VLA_ENGINE_PREFIX}/lib")
+        endif()
         add_executable(test_policy_k3 tests/test_policy_k3.cpp)
         target_include_directories(test_policy_k3 PRIVATE ${JSON_INCLUDE_DIR})
         target_link_libraries(test_policy_k3 PRIVATE vla)

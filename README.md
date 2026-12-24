@@ -27,7 +27,27 @@ sudo apt install build-essential cmake nlohmann-json3-dev
 K3 上还需安装支持 IME2 的 SpacemiT 版 llama.cpp 及配套的 SPERT 运行库。
 编译需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
 
-### 2.2. 编译与测试
+### 2.2. 下载模型
+
+在本仓库根目录按完整模型名下载，无需先编译，也不依赖仿真组件。例如：
+
+```bash
+bash scripts/download_model.sh SmolVLA-LIBERO
+```
+
+| 下载用名 | 缓存子目录 | 推理后端 |
+|---|---|---|
+| `SmolVLA-Base` | `smolvla_base/` | `smolvla` |
+| `SmolVLA-LIBERO` | `smolvla_libero/` | `smolvla` |
+| `SmolVLA-SO101` | `smolvla_so101/` | `smolvla` |
+| `Pi0-LIBERO` | `pi0_libero/` | `pi0_libero` |
+| `MolmoAct2-LIBERO` | `molmoact2_libero/` | `molmoact2_libero` |
+| `GR00T-N1.7-LocoManiLab-G1` | `gr00t_n17/` | `gr00t_n17` |
+
+默认缓存为 `~/.cache/models/vla/`（设置了 `XDG_CACHE_HOME` 时替代 `~/.cache`）。可用 `VLA_CACHE_DIR` 指定其他绝对路径。
+脚本用 `curl` 从 [模型归档](https://archive.spacemit.com/spacemit-ai/model_zoo/vla/) 下载，经 `md5sum` 校验后用 GNU tar 解出配对的 `model.gguf` 和 `mmproj.gguf`，不覆盖已有目录。请预留压缩包和权重同时存在的空间。
+
+### 2.3. 编译与测试
 
 在本仓库根目录执行：
 
@@ -37,18 +57,19 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-- **K3（riscv64）**：编译三个推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。运行时需确保动态库可被系统找到。
+- **K3（riscv64）**：编译上表中的推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。CTest 会优先加载本次构建的 `libvla.so`。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
 - **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
 
-### 2.3. 准备模型并运行示例
+### 2.4. 运行示例
 
-每套模型由配对的 `model.gguf` 和 `mmproj.gguf` 组成。旧版目录需要先转换。按[模型与观测格式](docs/models.md)准备样本，以下示例任选一条：
+权重包不含观测样本。按[模型与观测格式](docs/models.md)单独准备与权重匹配的样本，将下方 `--input` 改为实际样本目录，以下示例任选一条：
 
 ```bash
-./build/vla_predict --backend gr00t_n17 -m gr00t_n17/model.gguf --mmproj gr00t_n17/mmproj.gguf --input gr00t_n17/sample --output out-g1
-./build/vla_predict --backend pi0_libero -m pi0_libero/model.gguf --mmproj pi0_libero/mmproj.gguf --input pi0_libero/sample --output out-libero
-GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m smolvla/model.gguf --mmproj smolvla/mmproj.gguf --input smolvla/sample --output out-smol
-GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend molmoact2_libero -m molmoact2_libero/model.gguf --mmproj molmoact2_libero/mmproj.gguf --input molmoact2_libero/sample --output out-molmo
+models="${VLA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/models/vla}"
+./build/vla_predict --backend gr00t_n17 -m "$models/gr00t_n17/model.gguf" --mmproj "$models/gr00t_n17/mmproj.gguf" --input gr00t_n17/sample --output out-g1
+./build/vla_predict --backend pi0_libero -m "$models/pi0_libero/model.gguf" --mmproj "$models/pi0_libero/mmproj.gguf" --input pi0_libero/sample --output out-libero
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m "$models/smolvla_libero/model.gguf" --mmproj "$models/smolvla_libero/mmproj.gguf" --input smolvla_libero/sample --output out-smol
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend molmoact2_libero -m "$models/molmoact2_libero/model.gguf" --mmproj "$models/molmoact2_libero/mmproj.gguf" --input molmoact2_libero/sample --output out-molmo
 ```
 
 输出目录须为新目录。每个样本生成一份 JSON 和一份 FP32 动作文件。可重复指定 `--input`；提供固定噪声后，加 `--benchmark` 对每组观测预热 4 次、计时 12 次，耗时只覆盖预测调用。
