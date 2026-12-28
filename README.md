@@ -61,7 +61,24 @@ cmake --build build -j4
 
 - **K3（riscv64）**：默认查找系统安装的 llama.cpp。缺少上述头文件或库时，CMake 会列出缺失项并跳过全部推理后端。此时策略选择测试仍可运行，但 `LoadPolicy` 无法加载模型。补齐依赖后须重新配置并编译。
 - **K3 自定义引擎**：配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，指定目录的 `include/` 和 `lib/` 中必须有完整依赖，否则配置失败。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
-- **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
+- **PC（x86_64）**：可编译公共接口并运行策略选择测试。模型推理示例需要在 K3 上运行。
+
+默认 CTest 只验证策略选择，不加载权重。要在 K3 上验证 GR00T N1.5 GR1 推理，按以下结构准备解压后的模型、固定观测和参考动作（测试不会自动下载）：
+
+```text
+<root>/
+├── gr00t_n15_robocasa_gr1/{model.gguf,mmproj.gguf}
+├── assets/vla/samples/gr00t_n15_robocasa_gr1/can-00/{observation.json,ego_view.rgb,noise.f16}
+└── assets/golden/vla/gr00t_n15_robocasa_gr1/can-00.f32
+```
+
+```bash
+cmake -S . -B build -DVLA_GR1_REPLAY_ROOT=/path/to/root
+cmake --build build -j4
+(cd build && ctest --output-on-failure)
+```
+
+`vla_gr1_replay` 重新加载策略两次，共执行四次预测，逐位比对每次输出的 16 步、5 个动作字段。用 `-DVLA_GR1_REPLAY_ROOT=` 重新配置可关闭回放。
 
 ### 2.4. 运行示例
 
