@@ -61,6 +61,7 @@ cmake --build build -j4
 
 - **K3（riscv64）**：默认查找系统安装的 llama.cpp。缺少上述头文件或库时，CMake 会列出缺失项并跳过全部推理后端。此时策略选择测试仍可运行，但 `LoadPolicy` 无法加载模型。补齐依赖后须重新配置并编译。
 - **K3 自定义引擎**：配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，指定目录的 `include/` 和 `lib/` 中必须有完整依赖，否则配置失败。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
+- **K3 分散安装**：不设置 `VLA_ENGINE_PREFIX` 时，可用 `-DMTMD_INCLUDE=/path/to/include` 和 `-DVLA_LIB_smt-vla=/path/to/libsmt-vla.a` 等分别指定头文件目录和库文件。其余库按默认路径查找。设置 `VLA_ENGINE_PREFIX` 后仅查找该前缀，不混用单项配置。
 - **PC（x86_64）**：可编译公共接口并运行策略选择测试。模型推理示例需要在 K3 上运行。
 
 默认 CTest 只验证策略选择，不加载权重。要在 K3 上验证 GR00T N1.5 GR1 推理，按以下结构准备解压后的模型、固定观测和参考动作（测试不会自动下载）：
