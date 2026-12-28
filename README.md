@@ -7,6 +7,7 @@
 
 | 模型 | 后端名称 | 图像输入 | 每次预测的输出 |
 | --- | --- | --- | --- |
+| GR00T N1.5（RoboCasa GR1） | `gr00t_n15_robocasa_gr1` | 头部相机，256 × 256 | 16 步，每步包含双臂、双手及腰部的 29 个关节目标 |
 | GR00T N1.7（LocoManiLab G1） | `gr00t_n17` | 头部相机，320 × 240 | 64 步，每步包含供 SONIC v1.1 解码的身体动作编码及双手关节目标 |
 | π0（LIBERO） | `pi0_libero` | 外部相机和腕部相机，各 256 × 256 | 50 步，每步包含机械臂末端位姿增量和夹爪指令 |
 | SmolVLA | `smolvla` | 按模型配置输入 1 至 3 路 RGB 图像 | 50 步，动作维度由模型决定 |
@@ -25,7 +26,7 @@ sudo apt install build-essential cmake nlohmann-json3-dev
 ```
 
 K3 上还需安装支持 IME2 的 SpacemiT 版 llama.cpp 及配套的 SPERT 运行库。
-编译需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
+编译推理后端需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
 
 ### 2.2. 下载模型
 
@@ -42,6 +43,7 @@ bash scripts/download_model.sh SmolVLA-LIBERO
 | `SmolVLA-SO101` | `smolvla_so101/` | `smolvla` |
 | `Pi0-LIBERO` | `pi0_libero/` | `pi0_libero` |
 | `MolmoAct2-LIBERO` | `molmoact2_libero/` | `molmoact2_libero` |
+| `GR00T-N1.5-RoboCasa-GR1` | `gr00t_n15_robocasa_gr1/` | `gr00t_n15_robocasa_gr1` |
 | `GR00T-N1.7-LocoManiLab-G1` | `gr00t_n17/` | `gr00t_n17` |
 
 默认缓存为 `~/.cache/models/vla/`（设置了 `XDG_CACHE_HOME` 时替代 `~/.cache`）。可用 `VLA_CACHE_DIR` 指定其他绝对路径。
@@ -57,8 +59,27 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-- **K3（riscv64）**：编译上表中的推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。CTest 会优先加载本次构建的 `libvla.so`。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
-- **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
+- **K3（riscv64）**：默认查找系统安装的 llama.cpp。缺少上述头文件或库时，CMake 会列出缺失项并跳过全部推理后端。此时策略选择测试仍可运行，但 `LoadPolicy` 无法加载模型。补齐依赖后须重新配置并编译。
+- **K3 自定义引擎**：配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，指定目录的 `include/` 和 `lib/` 中必须有完整依赖，否则配置失败。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
+- **K3 分散安装**：不设置 `VLA_ENGINE_PREFIX` 时，可用 `-DMTMD_INCLUDE=/path/to/include` 和 `-DVLA_LIB_smt-vla=/path/to/libsmt-vla.a` 等分别指定头文件目录和库文件。其余库按默认路径查找。设置 `VLA_ENGINE_PREFIX` 后仅查找该前缀，不混用单项配置。
+- **PC（x86_64）**：可编译公共接口并运行策略选择测试。模型推理示例需要在 K3 上运行。
+
+默认 CTest 只验证策略选择，不加载权重。要在 K3 上验证 GR00T N1.5 GR1 推理，按以下结构准备解压后的模型、固定观测和参考动作（测试不会自动下载）：
+
+```text
+<root>/
+├── gr00t_n15_robocasa_gr1/{model.gguf,mmproj.gguf}
+├── assets/vla/samples/gr00t_n15_robocasa_gr1/can-00/{observation.json,ego_view.rgb,noise.f16}
+└── assets/golden/vla/gr00t_n15_robocasa_gr1/can-00.f32
+```
+
+```bash
+cmake -S . -B build -DVLA_GR1_REPLAY_ROOT=/path/to/root
+cmake --build build -j4
+(cd build && ctest --output-on-failure)
+```
+
+`vla_gr1_replay` 重新加载策略两次，共执行四次预测，逐位比对每次输出的 16 步、5 个动作字段。用 `-DVLA_GR1_REPLAY_ROOT=` 重新配置可关闭回放。
 
 ### 2.4. 运行示例
 
@@ -66,6 +87,7 @@ cmake --build build -j4
 
 ```bash
 models="${VLA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/models/vla}"
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend gr00t_n15_robocasa_gr1 -m "$models/gr00t_n15_robocasa_gr1/model.gguf" --mmproj "$models/gr00t_n15_robocasa_gr1/mmproj.gguf" --input gr00t_n15_robocasa_gr1/sample --output out-gr1
 ./build/vla_predict --backend gr00t_n17 -m "$models/gr00t_n17/model.gguf" --mmproj "$models/gr00t_n17/mmproj.gguf" --input gr00t_n17/sample --output out-g1
 ./build/vla_predict --backend pi0_libero -m "$models/pi0_libero/model.gguf" --mmproj "$models/pi0_libero/mmproj.gguf" --input pi0_libero/sample --output out-libero
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m "$models/smolvla_libero/model.gguf" --mmproj "$models/smolvla_libero/mmproj.gguf" --input smolvla_libero/sample --output out-smol
@@ -84,7 +106,7 @@ target_link_libraries(my_app PRIVATE vla)
 ```
 
 以 π0 为例，应用启动时调用一次 `LoadPolicy`，收到新观测后复用同一个策略实例。
-GR00T 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
+GR00T N1.7 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
 
 ```cpp
 #include "vla_service.h"

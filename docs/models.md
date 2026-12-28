@@ -1,6 +1,6 @@
 # 模型与观测格式
 
-[运行示例](../README.md#23-准备模型并运行示例)使用配对的两份 GGUF：`model.gguf` 含语言主干与词表，`mmproj.gguf` 含视觉、动作头和归一化参数。观测 `sample/` 可另行存放。
+[运行示例](../README.md#24-运行示例)使用配对的两份 GGUF：`model.gguf` 含语言主干与词表，`mmproj.gguf` 含视觉、动作头和归一化参数。观测 `sample/` 可另行存放。
 
 图像文件均为原始 RGB8 数据，无文件头，按行连续排列，每个像素依次存放 R、G、B 三个字节。
 JSON 中的数值仅示意字段和维度。验证动作时，请使用同一时刻采集的图像和机器人状态。
@@ -170,3 +170,23 @@ pi0_libero/
 并提供 10 × 32 个 FP32 值。不要复用 π0 的噪声文件。
 模型执行 10 轮去噪，返回 `steps = 10`，`action` 按 10 行、每行 7 个 FP32 值解析，
 动作通道顺序与 π0 相同。
+
+## 5. GR00T N1.5（RoboCasa GR1）
+
+后端名为 `gr00t_n15_robocasa_gr1`，使用 RoboCasa Tabletop 的 GR1 Arms & Waist 权重。
+`ego_view.rgb` 对应环境的 `video.ego_view_bg_crop_pad_res256_freq20`（256 × 256）。
+`observation.json` 中的 `instruction` 原样使用 `annotation.human.coarse_action`，保留
+`unlocked_waist:` 前缀。将下列原始关节角填入 `state`，不要预先做正余弦变换。
+
+| 字段（按二进制输出顺序） | 每步维度 |
+| --- | ---: |
+| `left_arm`、`right_arm` | 各 7 |
+| `left_hand`、`right_hand` | 各 6 |
+| `waist` | 3 |
+
+预测返回同名字段，每个字段包含 16 步绝对关节目标。回放时使用 16 × 32 的
+`noise.f16`。模型的填充维度不计入输出，不能将这些关节目标当作 G1 的动作编码。
+
+```bash
+./build/vla_predict --backend gr00t_n15_robocasa_gr1 -m model.gguf --mmproj mmproj.gguf --input sample --output out-gr1
+```

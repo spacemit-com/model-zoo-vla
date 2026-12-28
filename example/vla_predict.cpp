@@ -31,7 +31,8 @@ template<class T> std::vector<T> Read(const fs::path& path, size_t count) {
 }
 
 void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
-                int warmup, int repeats, bool smolvla) {
+                int warmup, int repeats, const std::string& backend) {
+    const bool smolvla = backend == "smolvla";
     const auto json = Json::parse(std::ifstream(input / "observation.json"));
     vla::Observation obs;
     std::map<std::string, std::vector<uint8_t>> frames;
@@ -63,10 +64,12 @@ void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
             full = Read<float>(input / json.at("noise_f32").get<std::string>(), count);
         }
     } else {
+        const bool gr1 = backend == "gr00t_n15_robocasa_gr1";
+        const int w = gr1 ? 256 : 320, h = gr1 ? 256 : 240;
         auto& frame = frames["ego_view"];
-        frame = Read<uint8_t>(input / "ego_view.rgb", 320 * 240 * 3);
-        obs.cameras["ego_view"] = {frame.data(), frame.size(), 320, 240};
-        if (fs::exists(input / "noise.f16")) half = Read<uint16_t>(input / "noise.f16", 64 * 132);
+        frame = Read<uint8_t>(input / "ego_view.rgb", w * h * 3);
+        obs.cameras["ego_view"] = {frame.data(), frame.size(), w, h};
+        if (fs::exists(input / "noise.f16")) half = Read<uint16_t>(input / "noise.f16", gr1 ? 16 * 32 : 64 * 132);
     }
     const bool fixed = !half.empty() || !full.empty();
     if ((warmup || repeats > 1) && !fixed) throw std::invalid_argument("Benchmark requires fixed noise");
@@ -89,7 +92,8 @@ void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
     out.close();
     std::ofstream raw(prefix + ".f32", std::ios::binary);
     raw.exceptions(std::ios::failbit | std::ios::badbit);
-    for (const char* name : {"motion_token", "left_hand_joints", "right_hand_joints", "action"}) {
+    for (const char* name : {"motion_token", "left_hand_joints", "right_hand_joints", "action",
+                            "left_arm", "right_arm", "left_hand", "right_hand", "waist"}) {
         if (!result.fields.count(name)) continue;
         const auto& v = result.fields.at(name);
         raw.write(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(float));
@@ -129,7 +133,7 @@ int main(int argc, char** argv) try {
     for (const auto& input : inputs) {
         if (fs::exists(output / (input.filename().string() + ".json")))
             throw std::invalid_argument("Duplicate observation basename");
-        Predict(policy.get(), input, output, bench ? 4 : 0, bench ? 12 : 1, model.backend == "smolvla");
+        Predict(policy.get(), input, output, bench ? 4 : 0, bench ? 12 : 1, model.backend);
     }
     return 0;
 } catch (const std::exception& e) {

@@ -9,7 +9,8 @@ cache="${VLA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/models/vla}"
 usage() {
     echo "Usage: $0 MODEL"
     echo "  SmolVLA-Base  SmolVLA-LIBERO  SmolVLA-SO101"
-    echo "  Pi0-LIBERO    MolmoAct2-LIBERO    GR00T-N1.7-LocoManiLab-G1"
+    echo "  Pi0-LIBERO    MolmoAct2-LIBERO"
+    echo "  GR00T-N1.5-RoboCasa-GR1  GR00T-N1.7-LocoManiLab-G1"
     echo "Model cache (VLA_CACHE_DIR): $cache"
 }
 
@@ -23,6 +24,7 @@ case "$1" in
     SmolVLA-SO101)            folder=smolvla_so101 ;;
     Pi0-LIBERO)               folder=pi0_libero ;;
     MolmoAct2-LIBERO)         folder=molmoact2_libero ;;
+    GR00T-N1.5-RoboCasa-GR1)  folder=gr00t_n15_robocasa_gr1 ;;
     GR00T-N1.7-LocoManiLab-G1) folder=gr00t_n17 ;;
     *) usage >&2; exit 2 ;;
 esac

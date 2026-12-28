@@ -35,14 +35,16 @@ int main(int argc, char** argv) try {
         return 2;
     }
     const vla::ModelConfig cfg{argv[1], {}, argv[2], argv[3]};
+    const bool gr1 = cfg.backend == "gr00t_n15_robocasa_gr1";
     const bool molmo = cfg.backend == "molmoact2_libero";
     const bool libero = molmo || cfg.backend == "pi0_libero";
-    const size_t steps = molmo ? 10 : 50;
+    const size_t steps = gr1 ? 16 : (molmo ? 10 : 50);
     const bool smol = cfg.backend == "smolvla";
     const bool flow = libero || smol;
     const fs::path dir(argv[4]);
     const auto meta = nlohmann::json::parse(std::ifstream(dir / "observation.json"));
-    const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) : (libero ? steps * 7 : 4992);
+    const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) :
+                        (gr1 ? steps * 29 : (libero ? steps * 7 : 4992));
     if (smol && (!count || count % 50 || count > 1600)) throw std::invalid_argument("Invalid action fixture");
     const auto golden = Read<float>(argv[5], count);
     vla::Observation obs;
@@ -68,9 +70,10 @@ int main(int argc, char** argv) try {
         full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), steps * 32);
     } else {
         auto& f = frames["ego_view"];
-        f = Read<uint8_t>(dir / "ego_view.rgb", 320 * 240 * 3);
-        obs.cameras["ego_view"] = {f.data(), f.size(), 320, 240};
-        half = Read<uint16_t>(dir / "noise.f16", 64 * 132);
+        const int w = gr1 ? 256 : 320, h = gr1 ? 256 : 240;
+        f = Read<uint8_t>(dir / "ego_view.rgb", w * h * 3);
+        obs.cameras["ego_view"] = {f.data(), f.size(), w, h};
+        half = Read<uint16_t>(dir / "noise.f16", gr1 ? 16 * 32 : 64 * 132);
     }
     for (int load = 0; load < 2; ++load) {
         auto policy = vla::LoadPolicy(cfg);
@@ -109,7 +112,8 @@ int main(int argc, char** argv) try {
         // A failed request must leave this same handle usable.
         for (int repeat = 0; repeat < 2; ++repeat) {
             auto chunk = predict(obs);
-            if (chunk.steps != (flow ? steps : 64u) || chunk.fields.size() != (flow ? 1u : 3u)) return 3;
+            if (chunk.steps != (flow || gr1 ? steps : 64u) ||
+                chunk.fields.size() != (flow ? 1u : (gr1 ? 5u : 3u))) return 3;
             size_t offset = 0;
             auto check = [&](const char* name, size_t width) {
                 const auto& values = chunk.fields.at(name);
@@ -120,6 +124,12 @@ int main(int argc, char** argv) try {
             };
             if (flow) {
                 check("action", count / steps);
+            } else if (gr1) {
+                check("left_arm", 7);
+                check("right_arm", 7);
+                check("left_hand", 6);
+                check("right_hand", 6);
+                check("waist", 3);
             } else {
                 check("motion_token", 64);
                 check("left_hand_joints", 7);
