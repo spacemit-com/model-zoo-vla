@@ -66,22 +66,25 @@ cmake --build build -j4
 - **K3 分散安装**：不设置 `VLA_ENGINE_PREFIX` 时，可用 `-DMTMD_INCLUDE=/path/to/include` 和 `-DVLA_LIB_smt-vla=/path/to/libsmt-vla.a` 等分别指定头文件目录和库文件。其余库按默认路径查找。设置 `VLA_ENGINE_PREFIX` 后仅查找该前缀，不混用单项配置。
 - **PC（x86_64）**：可编译公共接口并运行策略选择测试。模型推理示例需要在 K3 上运行。
 
-默认 CTest 只验证策略选择，不加载权重。要在 K3 上验证 GR00T N1.5 GR1 推理，按以下结构准备解压后的模型、固定观测和参考动作（测试不会自动下载）：
+默认 CTest 只验证策略选择，不加载权重。K3 上可单独或同时启用以下回放。只需准备所选模型的双 GGUF、固定观测和参考动作，测试不会自动下载。
 
 ```text
 <root>/
 ├── gr00t_n15_robocasa_gr1/{model.gguf,mmproj.gguf}
+├── gr00t_n17_libero/{model.gguf,mmproj.gguf}
 ├── assets/vla/samples/gr00t_n15_robocasa_gr1/can-00/{observation.json,ego_view.rgb,noise.f16}
-└── assets/golden/vla/gr00t_n15_robocasa_gr1/can-00.f32
+├── assets/vla/samples/gr00t_n17_libero/episode00_step0000/{observation.json,agent.rgb,wrist.rgb,noise.f16}
+├── assets/golden/vla/gr00t_n15_robocasa_gr1/can-00.f32
+└── assets/golden/vla/gr00t_n17_libero/episode00_step0000.f32
 ```
 
 ```bash
-cmake -S . -B build -DVLA_GR1_REPLAY_ROOT=/path/to/root
+cmake -S . -B build -DVLA_GR00T_LIBERO_REPLAY_ROOT=/path/to/root
 cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-`vla_gr1_replay` 重新加载策略两次，共执行四次预测，逐位比对每次输出的 16 步、5 个动作字段。用 `-DVLA_GR1_REPLAY_ROOT=` 重新配置可关闭回放。
+上例启用 `vla_gr00t_libero_replay`（16 步 × 7 维）。要验证 RoboCasa GR1，改用或追加 `-DVLA_GR1_REPLAY_ROOT=/path/to/root`，启用 `vla_gr1_replay`（16 步、5 个动作字段）。每项回放加载策略两次，共预测四次，逐位比对每次输出。将对应的 CMake 路径设为空并重新配置即可关闭该项回放。
 
 ### 2.4. 运行示例
 
