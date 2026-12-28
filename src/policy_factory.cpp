@@ -6,7 +6,7 @@
  */
 #include "vla_service.h"
 #include <stdexcept>
-#include "backends/gr00t_n17/policy.h"
+#include "backends/gr00t/policy.h"
 #include "backends/molmoact2/policy.h"
 #include "backends/pi0/policy.h"
 #include "backends/smolvla/policy.h"
@@ -21,10 +21,11 @@ std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
         throw std::runtime_error(config.backend + " inference requires a K3 build of libvla");
 #endif
     }
-    if (config.backend != "gr00t_n17" && config.backend != "llama_groot_n17_locomanilab")
+    if (config.backend != "gr00t_n15_robocasa_gr1" &&
+        config.backend != "gr00t_n17" && config.backend != "llama_groot_n17_locomanilab")
         throw std::invalid_argument("Unsupported VLA backend: " + config.backend);
 #if defined(VLA_HAS_K3)
-    return LoadGrootN17(config);
+    return LoadGroot(config);
 #else
     throw std::runtime_error("GR00T inference requires a K3 build of libvla");
 #endif

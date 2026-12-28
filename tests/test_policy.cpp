@@ -12,7 +12,7 @@
 
 int main() {
     for (const char* name : {"gr00t_n17", "llama_groot_n17_locomanilab", "pi0_libero", "molmoact2_libero",
-                            "smolvla", "unknown"}) {
+                            "smolvla", "gr00t_n15_robocasa_gr1", "unknown"}) {
         vla::ModelConfig config;
         config.backend = name;
         const bool unknown = config.backend == "unknown";

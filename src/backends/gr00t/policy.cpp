@@ -3,7 +3,7 @@
     * SPDX-License-Identifier: Apache-2.0
     *
     * @file policy.cpp
-    * @brief Map G1 observations and motion tokens to the MTMD policy API.
+    * @brief Map GR1 joint targets and G1 motion tokens to the MTMD policy API.
     */
 #include "policy.h"
 
@@ -16,17 +16,18 @@ namespace vla {
 namespace {
 class GrootPolicy final : public Policy {
 public:
-    explicit GrootPolicy(const ModelConfig& config) {
+    explicit GrootPolicy(const ModelConfig& config) : gr1_(config.backend == "gr00t_n15_robocasa_gr1") {
+        const std::string expected = gr1_ ? "gr00t_n15_robocasa_gr1" : "gr00t_n17";
         if (config.assets.empty() || config.auxiliary.empty())
-            throw std::invalid_argument("gr00t_n17 requires model.gguf and mmproj.gguf");
+            throw std::invalid_argument(expected + " requires model.gguf and mmproj.gguf");
         if (mtmd_vla_version() != MTMD_VLA_API_VERSION)
             throw std::runtime_error("Incompatible libmtmd VLA interface");
         char error[512]{};
         model_.reset(mtmd_vla_load(config.assets.c_str(), config.auxiliary.c_str(),
                                     config.noise_seed, error, sizeof(error)));
         if (!model_) throw std::runtime_error(error);
-        if (std::string(mtmd_vla_policy(model_.get())) != "gr00t_n17")
-            throw std::invalid_argument("Expected a gr00t_n17 model pair");
+        if (std::string(mtmd_vla_policy(model_.get())) != expected)
+            throw std::invalid_argument("Expected a " + expected + " model pair");
     }
 
     ActionChunk Predict(const Observation& obs, const std::vector<uint16_t>& noise) override {
@@ -43,15 +44,15 @@ public:
         char error[512]{};
         if (mtmd_vla_predict(model_.get(), &input, &result, error, sizeof(error)))
             throw std::runtime_error(error);
-        if (result.steps != 64 || result.n_fields != 3) throw std::runtime_error("Invalid gr00t_n17 action shape");
+        if (result.steps != (gr1_ ? 16u : 64u) || result.n_fields != (gr1_ ? 5u : 3u))
+            throw std::runtime_error("Invalid GR00T action shape");
         ActionChunk chunk;
         chunk.steps = result.steps;
         for (size_t i = 0; i < result.n_fields; ++i) {
             const auto& field = result.fields[i];
             const std::string name(field.name);
-            const size_t width = name == "motion_token" ? 64 :
-                (name == "left_hand_joints" || name == "right_hand_joints") ? 7 : 0;
-            if (!width || field.count != 64 * width || chunk.fields.count(name))
+            const size_t width = FieldWidth(name);
+            if (!width || field.count != result.steps * width || chunk.fields.count(name))
                 throw std::runtime_error("Invalid motion field: " + name);
             chunk.fields[name].assign(field.data, field.data + field.count);
         }
@@ -59,11 +60,24 @@ public:
     }
 
 private:
+    size_t FieldWidth(const std::string& name) const {
+        if (gr1_) {
+            if (name == "waist") return 3;
+            if (name == "left_arm" || name == "right_arm") return 7;
+            if (name == "left_hand" || name == "right_hand") return 6;
+        } else {
+            if (name == "motion_token") return 64;
+            if (name == "left_hand_joints" || name == "right_hand_joints") return 7;
+        }
+        return 0;
+    }
+
+    bool gr1_;
     std::unique_ptr<mtmd_vla, decltype(&mtmd_vla_free)> model_{nullptr, mtmd_vla_free};
 };
 }  // namespace
 
-std::unique_ptr<Policy> LoadGrootN17(const ModelConfig& config) {
+std::unique_ptr<Policy> LoadGroot(const ModelConfig& config) {
     return std::make_unique<GrootPolicy>(config);
 }
 }  // namespace vla

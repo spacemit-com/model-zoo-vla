@@ -7,6 +7,7 @@
 
 | 模型 | 后端名称 | 图像输入 | 每次预测的输出 |
 | --- | --- | --- | --- |
+| GR00T N1.5（RoboCasa GR1） | `gr00t_n15_robocasa_gr1` | 头部相机，256 × 256 | 16 步，每步包含双臂、双手及腰部的 29 个关节目标 |
 | GR00T N1.7（LocoManiLab G1） | `gr00t_n17` | 头部相机，320 × 240 | 64 步，每步包含供 SONIC v1.1 解码的身体动作编码及双手关节目标 |
 | π0（LIBERO） | `pi0_libero` | 外部相机和腕部相机，各 256 × 256 | 50 步，每步包含机械臂末端位姿增量和夹爪指令 |
 | SmolVLA | `smolvla` | 按模型配置输入 1 至 3 路 RGB 图像 | 50 步，动作维度由模型决定 |
@@ -84,7 +85,7 @@ target_link_libraries(my_app PRIVATE vla)
 ```
 
 以 π0 为例，应用启动时调用一次 `LoadPolicy`，收到新观测后复用同一个策略实例。
-GR00T 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
+GR00T N1.7 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
 
 ```cpp
 #include "vla_service.h"
