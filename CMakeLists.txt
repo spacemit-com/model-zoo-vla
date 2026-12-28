@@ -69,14 +69,22 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(test_vla_policy tests/test_policy.cpp)
     target_link_libraries(test_vla_policy PRIVATE vla)
-    add_test(NAME vla_policy COMMAND test_vla_policy)
     target_compile_definitions(test_vla_policy PRIVATE VLA_EXPECT_INFERENCE=$<BOOL:${VLA_HAS_K3}>)
     # The SDK staging directory may contain a different build of libvla.so.
     set(test_lib_path "$<TARGET_FILE_DIR:vla>")
     if(VLA_HAS_K3 AND VLA_ENGINE_PREFIX)
         string(APPEND test_lib_path ":${VLA_ENGINE_PREFIX}/lib")
     endif()
-    set_tests_properties(vla_policy PROPERTIES ENVIRONMENT "LD_LIBRARY_PATH=${test_lib_path}")
+    if(CMAKE_VERSION VERSION_LESS 3.22 AND UNIX)
+        # Older CTest lacks ENVIRONMENT_MODIFICATION. Expand the caller's path at test time.
+        add_test(NAME vla_policy COMMAND sh -c
+            [=[export LD_LIBRARY_PATH="$1${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; exec "$2"]=]
+            vla_policy "${test_lib_path}" "$<TARGET_FILE:test_vla_policy>")
+    else()
+        add_test(NAME vla_policy COMMAND test_vla_policy)
+        set_tests_properties(vla_policy PROPERTIES ENVIRONMENT_MODIFICATION
+            "LD_LIBRARY_PATH=path_list_prepend:${test_lib_path}")
+    endif()
     if(VLA_HAS_K3)
         add_executable(test_policy_k3 tests/test_policy_k3.cpp)
         target_include_directories(test_policy_k3 PRIVATE ${JSON_INCLUDE_DIR})
