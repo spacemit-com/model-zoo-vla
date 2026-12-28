@@ -26,7 +26,7 @@ sudo apt install build-essential cmake nlohmann-json3-dev
 ```
 
 K3 上还需安装支持 IME2 的 SpacemiT 版 llama.cpp 及配套的 SPERT 运行库。
-编译需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
+编译推理后端需要同一版本的 `mtmd-vla.h`、`libsmt-vla.a` 和 MTMD、llama、GGML 动态库。更换策略静态库后须重新链接 `libvla`。
 
 ### 2.2. 下载模型
 
@@ -59,7 +59,8 @@ cmake --build build -j4
 (cd build && ctest --output-on-failure)
 ```
 
-- **K3（riscv64）**：编译上表中的推理后端。若 llama.cpp 安装在自定义目录，配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，该目录下应有 `include/` 和 `lib/`。CTest 会优先加载本次构建的 `libvla.so`。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
+- **K3（riscv64）**：默认查找系统安装的 llama.cpp。缺少上述头文件或库时，CMake 会列出缺失项并跳过全部推理后端。此时策略选择测试仍可运行，但 `LoadPolicy` 无法加载模型。补齐依赖后须重新配置并编译。
+- **K3 自定义引擎**：配置时增加 `-DVLA_ENGINE_PREFIX=/path/to/prefix`，指定目录的 `include/` 和 `lib/` 中必须有完整依赖，否则配置失败。手动运行下方示例时，在命令前加 `LD_LIBRARY_PATH="$PWD/build:/path/to/prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`，避免误用其他安装目录的同名库。
 - **PC（x86_64）**：可编译公共接口并运行策略选择和 GR00T 数据处理测试。模型推理示例需要在 K3 上运行。
 
 ### 2.4. 运行示例

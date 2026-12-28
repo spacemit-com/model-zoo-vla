@@ -20,9 +20,11 @@ int main() {
             vla::LoadPolicy(config);
             return 1;
         } catch (const std::invalid_argument& e) {
+            if (!unknown && !VLA_EXPECT_INFERENCE) return 2;
             if (unknown != (std::string(e.what()).find("Unsupported VLA backend") == 0)) return 2;
         } catch (const std::runtime_error& e) {
-            if (unknown || std::string(e.what()).find("requires a K3 build") == std::string::npos) return 3;
+            if (unknown || VLA_EXPECT_INFERENCE ||
+                std::string(e.what()).find("without K3 inference backends") == std::string::npos) return 3;
         }
     }
     return 0;

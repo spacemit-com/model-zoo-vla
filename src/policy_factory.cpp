@@ -18,7 +18,7 @@ std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
         if (config.backend == "molmoact2_libero") return LoadMolmoAct2Libero(config);
         return config.backend == "smolvla" ? LoadSmolVLA(config) : LoadPi0Libero(config);
 #else
-        throw std::runtime_error(config.backend + " inference requires a K3 build of libvla");
+        throw std::runtime_error(config.backend + " unavailable: libvla built without K3 inference backends");
 #endif
     }
     if (config.backend != "gr00t_n15_robocasa_gr1" &&
@@ -27,7 +27,7 @@ std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
 #if defined(VLA_HAS_K3)
     return LoadGroot(config);
 #else
-    throw std::runtime_error("GR00T inference requires a K3 build of libvla");
+    throw std::runtime_error("GR00T unavailable: libvla built without K3 inference backends");
 #endif
 }
 }  // namespace vla
