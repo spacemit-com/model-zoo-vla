@@ -9,6 +9,7 @@
 | --- | --- | --- | --- |
 | GR00T N1.5（RoboCasa GR1） | `gr00t_n15_robocasa_gr1` | 头部相机，256 × 256 | 16 步，每步包含双臂、双手及腰部的 29 个关节目标 |
 | GR00T N1.7（LocoManiLab G1） | `gr00t_n17` | 头部相机，320 × 240 | 64 步，每步包含供 SONIC v1.1 解码的身体动作编码及双手关节目标 |
+| GR00T N1.7（LIBERO） | `gr00t_n17_libero` | 外部相机和腕部相机，各 256 × 256 | 16 步，每步包含末端位姿增量和夹爪开度 |
 | π0（LIBERO） | `pi0_libero` | 外部相机和腕部相机，各 256 × 256 | 50 步，每步包含机械臂末端位姿增量和夹爪指令 |
 | SmolVLA | `smolvla` | 按模型配置输入 1 至 3 路 RGB 图像 | 50 步，动作维度由模型决定 |
 | MolmoAct2（LIBERO） | `molmoact2_libero` | 外部相机和腕部相机，各 256 × 256 | 10 步，每步包含机械臂末端位姿增量和夹爪指令 |
@@ -45,6 +46,7 @@ bash scripts/download_model.sh SmolVLA-LIBERO
 | `MolmoAct2-LIBERO` | `molmoact2_libero/` | `molmoact2_libero` |
 | `GR00T-N1.5-RoboCasa-GR1` | `gr00t_n15_robocasa_gr1/` | `gr00t_n15_robocasa_gr1` |
 | `GR00T-N1.7-LocoManiLab-G1` | `gr00t_n17/` | `gr00t_n17` |
+| `GR00T-N1.7-LIBERO` | `gr00t_n17_libero/` | `gr00t_n17_libero` |
 
 默认缓存为 `~/.cache/models/vla/`（设置了 `XDG_CACHE_HOME` 时替代 `~/.cache`）。可用 `VLA_CACHE_DIR` 指定其他绝对路径。
 脚本用 `curl` 从 [模型归档](https://archive.spacemit.com/spacemit-ai/model_zoo/vla/) 下载，经 `md5sum` 校验后用 GNU tar 解出配对的 `model.gguf` 和 `mmproj.gguf`，不覆盖已有目录。请预留压缩包和权重同时存在的空间。
@@ -89,6 +91,7 @@ cmake --build build -j4
 models="${VLA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/models/vla}"
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend gr00t_n15_robocasa_gr1 -m "$models/gr00t_n15_robocasa_gr1/model.gguf" --mmproj "$models/gr00t_n15_robocasa_gr1/mmproj.gguf" --input gr00t_n15_robocasa_gr1/sample --output out-gr1
 ./build/vla_predict --backend gr00t_n17 -m "$models/gr00t_n17/model.gguf" --mmproj "$models/gr00t_n17/mmproj.gguf" --input gr00t_n17/sample --output out-g1
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend gr00t_n17_libero -m "$models/gr00t_n17_libero/model.gguf" --mmproj "$models/gr00t_n17_libero/mmproj.gguf" --input gr00t_n17_libero/sample --output out-gr00t-libero
 ./build/vla_predict --backend pi0_libero -m "$models/pi0_libero/model.gguf" --mmproj "$models/pi0_libero/mmproj.gguf" --input pi0_libero/sample --output out-libero
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m "$models/smolvla_libero/model.gguf" --mmproj "$models/smolvla_libero/mmproj.gguf" --input smolvla_libero/sample --output out-smol
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend molmoact2_libero -m "$models/molmoact2_libero/model.gguf" --mmproj "$models/molmoact2_libero/mmproj.gguf" --input molmoact2_libero/sample --output out-molmo
@@ -106,7 +109,7 @@ target_link_libraries(my_app PRIVATE vla)
 ```
 
 以 π0 为例，应用启动时调用一次 `LoadPolicy`，收到新观测后复用同一个策略实例。
-GR00T N1.7 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
+GR00T G1 的双手和身体动作分开返回，详见 [GR00T 调用示例](docs/models.md#gr00t-调用示例)。
 
 ```cpp
 #include "vla_service.h"

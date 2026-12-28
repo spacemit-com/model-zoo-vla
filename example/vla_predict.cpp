@@ -33,13 +33,14 @@ template<class T> std::vector<T> Read(const fs::path& path, size_t count) {
 void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
                 int warmup, int repeats, const std::string& backend) {
     const bool smolvla = backend == "smolvla";
+    const bool groot_libero = backend == "gr00t_n17_libero";
     const auto json = Json::parse(std::ifstream(input / "observation.json"));
     vla::Observation obs;
     std::map<std::string, std::vector<uint8_t>> frames;
     auto* replay = dynamic_cast<vla::FloatNoisePolicy*>(policy);
     std::vector<uint16_t> half;
     std::vector<float> full;
-    if (replay) {
+    if (replay || groot_libero) {
         std::vector<std::string> names;
         if (smolvla) {
             const auto& cameras = json.at("cameras");
@@ -58,7 +59,12 @@ void Predict(vla::Policy* policy, const fs::path& input, const fs::path& output,
             frame = Read<uint8_t>(input / camera.at("file").get<std::string>(), w * h * 3);
             obs.cameras[key] = {frame.data(), frame.size(), w, h};
         }
-        if (json.contains("noise_f32")) {
+        if (groot_libero) {
+            if (json.contains("noise_f32")) throw std::invalid_argument("GR00T replay requires noise.f16");
+            if (fs::exists(input / "noise.f16")) half = Read<uint16_t>(input / "noise.f16", 40 * 132);
+            if (json.value("noise_count", half.size()) != half.size())
+                throw std::invalid_argument("GR00T noise_count does not match noise.f16");
+        } else if (json.contains("noise_f32")) {
             const auto count = json.at("noise_count").get<size_t>();
             if (count != 10 * 32 && count != 50 * 32) throw std::invalid_argument("Invalid LIBERO noise count");
             full = Read<float>(input / json.at("noise_f32").get<std::string>(), count);

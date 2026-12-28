@@ -21,7 +21,7 @@ std::unique_ptr<Policy> LoadPolicy(const ModelConfig& config) {
         throw std::runtime_error(config.backend + " unavailable: libvla built without K3 inference backends");
 #endif
     }
-    if (config.backend != "gr00t_n15_robocasa_gr1" &&
+    if (config.backend != "gr00t_n15_robocasa_gr1" && config.backend != "gr00t_n17_libero" &&
         config.backend != "gr00t_n17" && config.backend != "llama_groot_n17_locomanilab")
         throw std::invalid_argument("Unsupported VLA backend: " + config.backend);
 #if defined(VLA_HAS_K3)

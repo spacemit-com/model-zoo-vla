@@ -10,7 +10,7 @@ usage() {
     echo "Usage: $0 MODEL"
     echo "  SmolVLA-Base  SmolVLA-LIBERO  SmolVLA-SO101"
     echo "  Pi0-LIBERO    MolmoAct2-LIBERO"
-    echo "  GR00T-N1.5-RoboCasa-GR1  GR00T-N1.7-LocoManiLab-G1"
+    echo "  GR00T-N1.5-RoboCasa-GR1  GR00T-N1.7-LocoManiLab-G1  GR00T-N1.7-LIBERO"
     echo "Model cache (VLA_CACHE_DIR): $cache"
 }
 
@@ -26,6 +26,7 @@ case "$1" in
     MolmoAct2-LIBERO)         folder=molmoact2_libero ;;
     GR00T-N1.5-RoboCasa-GR1)  folder=gr00t_n15_robocasa_gr1 ;;
     GR00T-N1.7-LocoManiLab-G1) folder=gr00t_n17 ;;
+    GR00T-N1.7-LIBERO)        folder=gr00t_n17_libero ;;
     *) usage >&2; exit 2 ;;
 esac
 
