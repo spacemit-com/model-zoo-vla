@@ -37,10 +37,12 @@ int main(int argc, char** argv) try {
     const vla::ModelConfig cfg{argv[1], {}, argv[2], argv[3]};
     const bool gr1 = cfg.backend == "gr00t_n15_robocasa_gr1";
     const bool molmo = cfg.backend == "molmoact2_libero";
-    const bool libero = molmo || cfg.backend == "pi0_libero";
-    const size_t steps = gr1 ? 16 : (molmo ? 10 : 50);
+    const bool groot_libero = cfg.backend == "gr00t_n17_libero";
+    const bool libero = groot_libero || molmo || cfg.backend == "pi0_libero";
+    const size_t steps = gr1 || groot_libero ? 16 : (molmo ? 10 : 50);
     const bool smol = cfg.backend == "smolvla";
     const bool flow = libero || smol;
+    const bool float_noise = flow && !groot_libero;
     const fs::path dir(argv[4]);
     const auto meta = nlohmann::json::parse(std::ifstream(dir / "observation.json"));
     const size_t count = smol ? fs::file_size(argv[5]) / sizeof(float) :
@@ -67,7 +69,13 @@ int main(int argc, char** argv) try {
             if (frames.at("agent") == frames.at("wrist")) throw std::invalid_argument("Use distinct camera frames");
             obs.cameras["unused"] = {};
         }
-        full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), steps * 32);
+        if (groot_libero) {
+            half = Read<uint16_t>(dir / "noise.f16", 40 * 132);
+            if (meta.contains("noise_f32") || meta.value("noise_count", half.size()) != half.size())
+                throw std::invalid_argument("Invalid GR00T noise fixture");
+        } else {
+            full = Read<float>(dir / meta.at("noise_f32").get<std::string>(), steps * 32);
+        }
     } else {
         auto& f = frames["ego_view"];
         const int w = gr1 ? 256 : 320, h = gr1 ? 256 : 240;
@@ -78,9 +86,9 @@ int main(int argc, char** argv) try {
     for (int load = 0; load < 2; ++load) {
         auto policy = vla::LoadPolicy(cfg);
         auto* fp = dynamic_cast<vla::FloatNoisePolicy*>(policy.get());
-        if (flow != (fp != nullptr)) throw std::runtime_error("Wrong replay interface");
+        if (float_noise != (fp != nullptr)) throw std::runtime_error("Wrong replay interface");
         auto predict = [&](const vla::Observation& input) {
-            return flow ? fp->PredictWithFloatNoise(input, full) : policy->Predict(input, half);
+            return float_noise ? fp->PredictWithFloatNoise(input, full) : policy->Predict(input, half);
         };
         if (load == 0) {
             auto reject = [&](const vla::Observation& input, const char* field) {
@@ -99,7 +107,7 @@ int main(int argc, char** argv) try {
             invalid = obs;
             invalid.state.at(flow ? "state" : "left_arm").clear();
             reject(invalid, "state");
-            if (flow) {
+            if (float_noise) {
                 full.push_back(0);
                 reject(obs, "float noise");
                 full.pop_back();

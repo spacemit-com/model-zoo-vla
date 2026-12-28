@@ -5,9 +5,11 @@
 图像文件均为原始 RGB8 数据，无文件头，按行连续排列，每个像素依次存放 R、G、B 三个字节。
 JSON 中的数值仅示意字段和维度。验证动作时，请使用同一时刻采集的图像和机器人状态。
 
-## 1. GR00T N1.7（LocoManiLab G1）
+## 1. GR00T N1.7
 
-### 模型目录
+### LocoManiLab G1
+
+#### 模型目录
 
 ```text
 gr00t_n17/
@@ -19,7 +21,7 @@ gr00t_n17/
     └── noise.f16          # 可选，固定推理噪声
 ```
 
-### 观测
+#### 观测
 
 头部相机 `ego_view` 的分辨率为 320 × 240，每帧 230,400 字节。
 指令使用英文 ASCII。按模型的关节顺序填入各组关节位置，`projected_gravity` 是机身坐标系下的重力方向。
@@ -43,7 +45,7 @@ gr00t_n17/
 }
 ```
 
-### GR00T 调用示例
+#### GR00T 调用示例
 
 `model_dir` 是包含这两份 GGUF 的目录。
 应用加载一次模型，随后将头部图像、指令和上述状态字段传给 `Predict`。
@@ -70,7 +72,7 @@ vla::ActionChunk PredictGroot(vla::Policy& policy, const std::string& instructio
 }
 ```
 
-### 预测结果
+#### 预测结果
 
 `vla_predict` 重复指定 `--input` 可在一次加载后处理多组观测。
 输出目录须为新目录，各观测目录的末级名称须互不相同。每个结果 JSON 包含步数 `steps`、
@@ -86,6 +88,15 @@ vla::ActionChunk PredictGroot(vla::Policy& policy, const std::string& instructio
 
 指定 `--benchmark` 时，每组观测必须提供 `noise.f16`（64 × 132 个 FP16 值）。
 预热 4 次后保留 12 次正式计时。二进制输出按上表顺序连续存放三个字段，共 4,992 个 FP32 值。耗时仅覆盖 `Policy::Predict`。
+
+### LIBERO
+
+设置 `config.backend = "gr00t_n17_libero"`，加载配套的 `model.gguf`、`mmproj.gguf`。
+图像和状态沿用下方 π0 LIBERO 的 `observation.json` 格式：两路 256 × 256 RGB（`agent`、`wrist`）及 `state.state` 的 8 个值（位置、轴角、两个夹爪关节）。
+固定回放使用 `noise.f16`（40 × 132 个小端 FP16 数），JSON 顶层填写 `"noise_count": 5280`，不填 `noise_f32`。
+
+4 轮去噪后从 40 步轨迹中返回前 16 步。`action` 为 16 × 7，依次为平移增量、旋转增量和夹爪值（1 表示打开，0 表示闭合）。
+LIBERO 闭环评测默认执行前 8 步再获取新观测，夹爪控制指令为 `sign(0.5 - value)`。执行步数由评测端决定。
 
 ## 2. π0（LIBERO）
 

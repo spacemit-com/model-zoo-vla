@@ -87,9 +87,12 @@ target_include_directories(vla_predict PRIVATE ${JSON_INCLUDE_DIR})
 target_link_libraries(vla_predict PRIVATE vla)
 include(CTest)
 set(VLA_GR1_REPLAY_ROOT "" CACHE PATH "Root of the unpacked GR00T N1.5 GR1 model and replay assets")
-if(VLA_GR1_REPLAY_ROOT AND (NOT BUILD_TESTING OR NOT VLA_HAS_K3))
-    message(FATAL_ERROR "VLA_GR1_REPLAY_ROOT requires BUILD_TESTING and K3 inference backends")
-endif()
+set(VLA_GR00T_LIBERO_REPLAY_ROOT "" CACHE PATH "Root of the unpacked GR00T N1.7 LIBERO model and replay assets")
+foreach(root IN ITEMS VLA_GR1_REPLAY_ROOT VLA_GR00T_LIBERO_REPLAY_ROOT)
+    if(${root} AND (NOT BUILD_TESTING OR NOT VLA_HAS_K3))
+        message(FATAL_ERROR "${root} requires BUILD_TESTING and K3 inference backends")
+    endif()
+endforeach()
 if(BUILD_TESTING)
     add_executable(test_vla_policy tests/test_policy.cpp)
     target_link_libraries(test_vla_policy PRIVATE vla)
@@ -117,16 +120,21 @@ if(BUILD_TESTING)
         add_executable(test_policy_k3 tests/test_policy_k3.cpp)
         target_include_directories(test_policy_k3 PRIVATE ${JSON_INCLUDE_DIR})
         target_link_libraries(test_policy_k3 PRIVATE vla)
-        if(VLA_GR1_REPLAY_ROOT)
-            set(gr1 gr00t_n15_robocasa_gr1)
-            vla_add_test(vla_gr1_replay test_policy_k3 ${gr1}
-                "${VLA_GR1_REPLAY_ROOT}/${gr1}/model.gguf"
-                "${VLA_GR1_REPLAY_ROOT}/${gr1}/mmproj.gguf"
-                "${VLA_GR1_REPLAY_ROOT}/assets/vla/samples/${gr1}/can-00"
-                "${VLA_GR1_REPLAY_ROOT}/assets/golden/vla/${gr1}/can-00.f32")
-            set_tests_properties(vla_gr1_replay PROPERTIES ENVIRONMENT
-                "GGML_SPACEMIT_BACKEND=1;GGML_SPACEMIT_WORKERS=8")
-        endif()
+        function(vla_add_replay name root backend sample)
+            if(NOT root)
+                return()
+            endif()
+            vla_add_test(${name} test_policy_k3 ${backend}
+                "${root}/${backend}/model.gguf"
+                "${root}/${backend}/mmproj.gguf"
+                "${root}/assets/vla/samples/${backend}/${sample}"
+                "${root}/assets/golden/vla/${backend}/${sample}.f32")
+            set_tests_properties(${name} PROPERTIES RESOURCE_LOCK vla_k3
+                ENVIRONMENT "GGML_SPACEMIT_BACKEND=1;GGML_SPACEMIT_WORKERS=8")
+        endfunction()
+        vla_add_replay(vla_gr1_replay "${VLA_GR1_REPLAY_ROOT}" gr00t_n15_robocasa_gr1 can-00)
+        vla_add_replay(vla_gr00t_libero_replay "${VLA_GR00T_LIBERO_REPLAY_ROOT}"
+            gr00t_n17_libero episode00_step0000)
     endif()
 endif()
 install(TARGETS vla vla_predict LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
