@@ -5,5 +5,6 @@
   <version>0.1.0</version>
   <description>Native vision-language-action policy inference</description>
   <system_depend check="test -f /usr/include/nlohmann/json.hpp">nlohmann-json3-dev</system_depend>
+  <system_depend arch="riscv64">llama.cpp-tools-spacemit</system_depend>
   <export><build_type>cmake</build_type></export>
 </package>
