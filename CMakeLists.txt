@@ -77,9 +77,11 @@ if(BUILD_TESTING)
     endif()
     if(CMAKE_VERSION VERSION_LESS 3.22 AND UNIX)
         # Older CTest lacks ENVIRONMENT_MODIFICATION. Expand the caller's path at test time.
+        # With sh as the command, CMake no longer prepends the target's emulator.
+        get_property(test_emulator TARGET test_vla_policy PROPERTY CROSSCOMPILING_EMULATOR)
         add_test(NAME vla_policy COMMAND sh -c
-            [=[export LD_LIBRARY_PATH="$1${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; exec "$2"]=]
-            vla_policy "${test_lib_path}" "$<TARGET_FILE:test_vla_policy>")
+            [=[export LD_LIBRARY_PATH="$1${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; shift; exec "$@"]=]
+            vla_policy "${test_lib_path}" ${test_emulator} "$<TARGET_FILE:test_vla_policy>")
     else()
         add_test(NAME vla_policy COMMAND test_vla_policy)
         set_tests_properties(vla_policy PROPERTIES ENVIRONMENT_MODIFICATION
