@@ -43,6 +43,7 @@ bash scripts/download_model.sh SmolVLA-LIBERO
 | `SmolVLA-SO101` | `smolvla_so101/` | `smolvla` |
 | `Pi0-LIBERO` | `pi0_libero/` | `pi0_libero` |
 | `MolmoAct2-LIBERO` | `molmoact2_libero/` | `molmoact2_libero` |
+| `GR00T-N1.5-RoboCasa-GR1` | `gr00t_n15_robocasa_gr1/` | `gr00t_n15_robocasa_gr1` |
 | `GR00T-N1.7-LocoManiLab-G1` | `gr00t_n17/` | `gr00t_n17` |
 
 默认缓存为 `~/.cache/models/vla/`（设置了 `XDG_CACHE_HOME` 时替代 `~/.cache`）。可用 `VLA_CACHE_DIR` 指定其他绝对路径。
@@ -67,6 +68,7 @@ cmake --build build -j4
 
 ```bash
 models="${VLA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/models/vla}"
+GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend gr00t_n15_robocasa_gr1 -m "$models/gr00t_n15_robocasa_gr1/model.gguf" --mmproj "$models/gr00t_n15_robocasa_gr1/mmproj.gguf" --input gr00t_n15_robocasa_gr1/sample --output out-gr1
 ./build/vla_predict --backend gr00t_n17 -m "$models/gr00t_n17/model.gguf" --mmproj "$models/gr00t_n17/mmproj.gguf" --input gr00t_n17/sample --output out-g1
 ./build/vla_predict --backend pi0_libero -m "$models/pi0_libero/model.gguf" --mmproj "$models/pi0_libero/mmproj.gguf" --input pi0_libero/sample --output out-libero
 GGML_SPACEMIT_BACKEND=1 ./build/vla_predict --backend smolvla -m "$models/smolvla_libero/model.gguf" --mmproj "$models/smolvla_libero/mmproj.gguf" --input smolvla_libero/sample --output out-smol
